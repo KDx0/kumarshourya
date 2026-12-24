@@ -256,8 +256,91 @@ const upload = multer({
 });
 
 // ------------------------------------------------------------------ middleware
-app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// ------------------------------------------------------------------ backup
+// Everything the site writes lives in data/ and public/uploads/, and Render
+// wipes both on every deploy or restart. These two routes let the admin pull a
+// single JSON snapshot down and put it back afterwards. They are registered
+// before the global JSON parser so a full backup (which can be tens of MB of
+// base64 photos) is accepted, while every other route keeps the small limit.
+const BACKUP_PARTS = {
+  site: getSite,
+  blogs: getBlogs,
+  albums: getAlbums,
+  messages: getMessages,
+  admin: () => readJSON('admin.json', {}),
+};
+
+function buildBackup() {
+  const payload = {
+    app: 'kumar-shourya',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {},
+    photos: {},
+    counts: {},
+  };
+  Object.keys(BACKUP_PARTS).forEach((key) => {
+    payload.data[key] = BACKUP_PARTS[key]();
+  });
+  if (fs.existsSync(UPLOAD_DIR)) {
+    fs.readdirSync(UPLOAD_DIR).forEach((name) => {
+      const abs = path.join(UPLOAD_DIR, name);
+      try {
+        if (!fs.statSync(abs).isFile()) return;
+        payload.photos[name] = fs.readFileSync(abs).toString('base64');
+      } catch { /* unreadable file, skip it */ }
+    });
+  }
+  payload.counts = {
+    blogs: Array.isArray(payload.data.blogs) ? payload.data.blogs.length : 0,
+    albums: Array.isArray(payload.data.albums) ? payload.data.albums.length : 0,
+    messages: Array.isArray(payload.data.messages) ? payload.data.messages.length : 0,
+    photos: Object.keys(payload.photos).length,
+  };
+  return payload;
+}
+
+app.get('/api/backup', requireAuth, (_req, res) => {
+  const payload = buildBackup();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="kumar-shourya-backup-${payload.exportedAt.slice(0, 10)}.json"`);
+  res.send(JSON.stringify(payload));
+});
+
+app.post('/api/backup/restore', express.json({ limit: '256mb' }), requireAuth, (req, res) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || body.app !== 'kumar-shourya' || !body.data) {
+    return res.status(400).json({ error: 'That file is not a Kumar Shourya backup.' });
+  }
+  Object.keys(BACKUP_PARTS).forEach((key) => {
+    if (body.data[key] === undefined || body.data[key] === null) return;
+    writeJSON(`${key}.json`, body.data[key]);
+  });
+  let photos = 0;
+  if (body.photos && typeof body.photos === 'object') {
+    Object.keys(body.photos).forEach((name) => {
+      const safe = path.basename(name); // a hand-edited backup must not escape the folder
+      if (!safe || safe.startsWith('.')) return;
+      try {
+        fs.writeFileSync(path.join(UPLOAD_DIR, safe), Buffer.from(String(body.photos[name]), 'base64'));
+        photos += 1;
+      } catch { /* skip entries that cannot be written */ }
+    });
+  }
+  res.json({
+    ok: true,
+    restored: {
+      blogs: Array.isArray(body.data.blogs) ? body.data.blogs.length : 0,
+      albums: Array.isArray(body.data.albums) ? body.data.albums.length : 0,
+      messages: Array.isArray(body.data.messages) ? body.data.messages.length : 0,
+      photos,
+    },
+  });
+});
+
+app.use(express.json({ limit: '2mb' }));
 
 // ------------------------------------------------------------------ public API
 app.get('/api/site', (_req, res) => {

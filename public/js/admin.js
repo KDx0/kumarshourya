@@ -725,6 +725,63 @@
   }
 
   /* ====================================================================== */
+  /*  BACKUP & RESTORE                                                      */
+  /* ====================================================================== */
+  function bytesLabel(n) {
+    if (!n) return '0 KB';
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function downloadBackup() {
+    var btn = $('backupDownloadBtn');
+    btn.disabled = true;
+    toast('Preparing backup…');
+    fetch('/api/backup', { credentials: 'same-origin' })
+      .then(function (res) {
+        if (res.status === 401) { location.replace('/login'); throw new Error('Not authenticated'); }
+        if (!res.ok) throw new Error('Backup failed (' + res.status + ').');
+        return res.text();
+      })
+      .then(function (text) {
+        var blob = new Blob([text], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'kumar-shourya-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+        toast('Backup downloaded (' + bytesLabel(blob.size) + ').', 'ok');
+      })
+      .catch(function (err) { toast(err.message, 'err'); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  function restoreBackup(file) {
+    if (!file) return;
+    if (!window.confirm('Restore “' + file.name + '”?\n\nThis replaces your current posts, albums, messages, profile and admin account.')) return;
+    var btn = $('backupRestoreBtn');
+    btn.disabled = true;
+    toast('Reading backup…');
+    file.text()
+      .then(function (text) {
+        var payload;
+        try { payload = JSON.parse(text); }
+        catch (e) { throw new Error('That file is not a valid backup.'); }
+        return api('/api/backup/restore', { method: 'POST', body: payload });
+      })
+      .then(function (result) {
+        var r = (result && result.restored) || {};
+        toast('Restored ' + (r.blogs || 0) + ' posts, ' + (r.albums || 0) + ' albums and ' + (r.photos || 0) + ' photos.', 'ok');
+        return Promise.all([loadSite(), loadBlogs(), loadAlbums(), loadMessages()]);
+      })
+      .catch(function (err) { toast(err.message || 'Restore failed.', 'err'); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  /* ====================================================================== */
   /*  EVENT WIRING                                                          */
   /* ====================================================================== */
   // Profile form
@@ -818,6 +875,16 @@
   if ($('pwdForm')) $('pwdForm').addEventListener('submit', changePassword);
   if ($('logoutBtn')) $('logoutBtn').addEventListener('click', logout);
   if ($('accountLogoutBtn')) $('accountLogoutBtn').addEventListener('click', logout);
+
+  // Backup & restore
+  if ($('backupDownloadBtn')) $('backupDownloadBtn').addEventListener('click', downloadBackup);
+  if ($('backupRestoreBtn')) $('backupRestoreBtn').addEventListener('click', function () { $('backupFile').click(); });
+  if ($('backupFile')) {
+    $('backupFile').addEventListener('change', function () {
+      if ($('backupFile').files.length) restoreBackup($('backupFile').files[0]);
+      $('backupFile').value = '';
+    });
+  }
 
   /* ====================================================================== */
   /*  INIT                                                                  */

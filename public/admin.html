@@ -346,6 +346,27 @@
       <div class="card">
         <div class="card__head">
           <div>
+            <h2>Backup &amp; restore</h2>
+            <p>Your posts, albums, messages and photos in one file.</p>
+          </div>
+        </div>
+        <p class="form-note">
+          Render clears uploaded content every time the site is redeployed or restarted. Download a backup whenever you
+          make changes, then restore it here afterwards and nothing is lost.
+        </p>
+        <input type="file" id="backupFile" accept="application/json,.json" class="hidden">
+        <div class="flex" style="gap:0.6rem;flex-wrap:wrap">
+          <button type="button" class="btn btn--gold" id="backupDownloadBtn">Download backup</button>
+          <button type="button" class="btn btn--ghost" id="backupRestoreBtn">Restore from backup</button>
+        </div>
+        <p class="form-note mt-2">
+          The file contains your admin account (username and password hash), so keep it private.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <div>
             <h2>Security note</h2>
           </div>
         </div>
