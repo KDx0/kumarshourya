@@ -315,7 +315,7 @@
         ? `<img src="${escapeHtml(b.coverImage)}" alt="${escapeHtml(b.title)}" loading="lazy">`
         : `<span>${escapeHtml(initial)}</span>`;
       return `
-      <a class="post-card reveal" href="/blog.html?id=${encodeURIComponent(b.id)}" style="transition-delay:${Math.min(i * 70, 420)}ms">
+      <a class="post-card reveal" href="${escapeHtml(b.url || '/blog/' + b.id)}" style="transition-delay:${Math.min(i * 70, 420)}ms">
         <div class="post-card__cover ${b.coverImage ? '' : 'post-card__cover--empty'}">${cover}</div>
         <div class="post-card__body">
           <div class="post-card__meta">

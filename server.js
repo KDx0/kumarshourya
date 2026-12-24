@@ -361,7 +361,7 @@ app.get('/api/blogs', (req, res) => {
   blogs = blogs
     .slice()
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  res.json(blogs.map(({ content, ...rest }) => rest));
+  res.json(blogs.map(({ content, ...rest }) => ({ ...rest, url: blogPath(rest) })));
 });
 
 app.get('/api/blogs/:id', (req, res) => {
@@ -597,6 +597,361 @@ app.delete('/api/messages/:id', requireAuth, (req, res) => {
   writeJSON('messages.json', next);
   res.json({ ok: true });
 });
+
+// ------------------------------------------------------------------ SEO
+// Blog posts are rendered on the server so search engines (and anyone without
+// JavaScript) get the real title, description and full article text, plus
+// structured data. Set SITE_URL on the host to pin the absolute domain.
+const SITE_URL = String(process.env.SITE_URL || '').replace(/\/+$/, '');
+
+function baseUrl(req) {
+  return SITE_URL || `${req.protocol}://${req.get('host')}`;
+}
+function absUrl(req, p) {
+  if (!p) return `${baseUrl(req)}/`;
+  if (/^https?:\/\//i.test(p)) return p;
+  return baseUrl(req) + (p.startsWith('/') ? p : `/${p}`);
+}
+function esc(str) {
+  return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+function slugify(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 70)
+    .replace(/-+$/, '');
+}
+
+const UUID_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+function blogPath(post) {
+  const slug = slugify(post.title);
+  return slug ? `/blog/${slug}-${post.id}` : `/blog/${post.id}`;
+}
+function publishedPosts() {
+  return getBlogs()
+    .filter((b) => b.published)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function postSummary(post) {
+  const excerpt = String(post.excerpt || '').trim();
+  if (excerpt) return excerpt.slice(0, 160);
+  return String(post.content || '')
+    .replace(/[#*>`[\]()_-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
+/* Server-side twin of the client Markdown renderer (public/js/icons.js). */
+function renderMarkdown(src) {
+  return String(src || '')
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((block) => {
+      const b = block.trim();
+      if (!b) return '';
+      if (/^###\s+/.test(b)) return `<h3>${inline(esc(b.replace(/^###\s+/, '')))}</h3>`;
+      if (/^##\s+/.test(b)) return `<h2>${inline(esc(b.replace(/^##\s+/, '')))}</h2>`;
+      if (/^#\s+/.test(b)) return `<h2>${inline(esc(b.replace(/^#\s+/, '')))}</h2>`;
+      if (/^>\s?/.test(b)) return `<blockquote>${inline(esc(b.replace(/^>\s?/gm, '')))}</blockquote>`;
+      if (/^[-*]\s/.test(b)) {
+        return `<ul>${b.split('\n').map((l) => `<li>${inline(esc(l.replace(/^[-*]\s+/, '')))}</li>`).join('')}</ul>`;
+      }
+      if (/^\d+\.\s/.test(b)) {
+        return `<ol>${b.split('\n').map((l) => `<li>${inline(esc(l.replace(/^\d+\.\s+/, '')))}</li>`).join('')}</ol>`;
+      }
+      return `<p>${inline(esc(b)).replace(/\n/g, '<br>')}</p>`;
+    })
+    .join('\n');
+
+  function inline(s) {
+    return s
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  }
+}
+
+function headTags({ title, description, canonical, image, type, published, tags, jsonLd, siteName }) {
+  const meta = [];
+  if (canonical) meta.push(`<link rel="canonical" href="${esc(canonical)}">`);
+  if (type) meta.push(`<meta property="og:type" content="${esc(type)}">`);
+  if (siteName) meta.push(`<meta property="og:site_name" content="${esc(siteName)}">`);
+  if (title) meta.push(`<meta property="og:title" content="${esc(title)}">`);
+  if (description) meta.push(`<meta property="og:description" content="${esc(description)}">`);
+  if (canonical) meta.push(`<meta property="og:url" content="${esc(canonical)}">`);
+  if (image) meta.push(`<meta property="og:image" content="${esc(image)}">`);
+  meta.push('<meta name="twitter:card" content="summary_large_image">');
+  if (title) meta.push(`<meta name="twitter:title" content="${esc(title)}">`);
+  if (description) meta.push(`<meta name="twitter:description" content="${esc(description)}">`);
+  if (image) meta.push(`<meta name="twitter:image" content="${esc(image)}">`);
+  if (published) meta.push(`<meta property="article:published_time" content="${esc(published)}">`);
+  (tags || []).forEach((t) => meta.push(`<meta property="article:tag" content="${esc(t)}">`));
+  (Array.isArray(jsonLd) ? jsonLd : [jsonLd]).filter(Boolean).forEach((obj) => {
+    meta.push(`<script type="application/ld+json">${JSON.stringify(obj)}</script>`);
+  });
+  return meta.join('\n');
+}
+
+function fillTemplate(html, values) {
+  return Object.keys(values).reduce(
+    (out, key) => out.split(`<!--${key}-->`).join(values[key]),
+    html
+  );
+}
+
+function setHead(html, title, description, block) {
+  let out = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);
+  out = out.replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${esc(description)}">`);
+  // Inject the SEO block exactly once: at the marker when the page provides
+  // one, otherwise just before </head>.
+  return out.includes('<!--SEO-->')
+    ? out.replace('<!--SEO-->', block)
+    : out.replace('</head>', `${block}\n</head>`);
+}
+
+const BLOG_TEMPLATE = path.join(PUBLIC_DIR, 'blog.html');
+
+function pageShell(req) {
+  const site = getSite();
+  const profile = site.profile || {};
+  return {
+    site,
+    name: profile.name || 'Kumar Shourya',
+    photo: profile.photo || '/uploads/profile.jpg',
+    year: String(new Date().getFullYear()),
+    html: fs.readFileSync(BLOG_TEMPLATE, 'utf8'),
+  };
+}
+
+function personJsonLd(req, site) {
+  const p = site.profile || {};
+  const c = site.contact || {};
+  const sameAs = [c.linkedin, c.twitter, c.instagram, c.facebook, c.github].filter(Boolean);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: p.name || 'Kumar Shourya',
+    description: p.tagline || '',
+    jobTitle: p.title || 'Law Student',
+    url: absUrl(req, '/'),
+    image: absUrl(req, p.photo || '/uploads/profile.jpg'),
+    alumniOf: { '@type': 'CollegeOrUniversity', name: p.university || 'Asian Law College' },
+    knowsAbout: (site.about && site.about.interests ? site.about.interests.map((i) => i.title) : [])
+      .concat(['Corporate Law', 'Banking and Finance', 'Taxation', 'Private Equity']),
+    ...(sameAs.length ? { sameAs } : {}),
+  };
+}
+
+// robots.txt
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send([
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /admin',
+    'Disallow: /login',
+    'Disallow: /api/',
+    '',
+    `Sitemap: ${absUrl(req, '/sitemap.xml')}`,
+    '',
+  ].join('\n'));
+});
+
+// sitemap.xml
+app.get('/sitemap.xml', (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const urls = [
+    { loc: absUrl(req, '/'), lastmod: today, changefreq: 'weekly', priority: '1.0' },
+    { loc: absUrl(req, '/blog'), lastmod: today, changefreq: 'weekly', priority: '0.9' },
+  ].concat(publishedPosts().map((post) => ({
+    loc: absUrl(req, blogPath(post)),
+    lastmod: String(post.updatedAt || post.createdAt || post.date || today).slice(0, 10),
+    changefreq: 'monthly',
+    priority: '0.8',
+  })));
+  const body = urls.map((u) => [
+    '  <url>',
+    `    <loc>${esc(u.loc)}</loc>`,
+    `    <lastmod>${esc(u.lastmod)}</lastmod>`,
+    `    <changefreq>${u.changefreq}</changefreq>`,
+    `    <priority>${u.priority}</priority>`,
+    '  </url>',
+  ].join('\n')).join('\n');
+  res.type('application/xml').send(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`
+  );
+});
+
+// Blog index — a plain, crawlable list of every published post.
+app.get('/blog', (req, res) => {
+  const { name, html: template, photo, year } = pageShell(req);
+  const posts = publishedPosts();
+  const canonical = absUrl(req, '/blog');
+  const description = `Essays and notes by ${name} on corporate and finance law, banking, taxation and private equity.`;
+
+  const list = posts.length
+    ? `<div class="blog-grid">${posts.map((post) => {
+      const initial = esc((post.title || '?').trim().charAt(0).toUpperCase());
+      const cover = post.coverImage
+        ? `<img src="${esc(post.coverImage)}" alt="${esc(post.title)}" loading="lazy">`
+        : `<span>${initial}</span>`;
+      return `<a class="post-card" href="${esc(blogPath(post))}">` +
+        `<div class="post-card__cover${post.coverImage ? '' : ' post-card__cover--empty'}">${cover}</div>` +
+        `<div class="post-card__body">` +
+        `<div class="post-card__meta"><span>${esc(post.date || '')}</span><span class="dot"></span><span>${Math.max(1, Math.round(String(post.content || '').split(/\s+/).filter(Boolean).length / 200))} min read</span></div>` +
+        `<h3>${esc(post.title)}</h3><p>${esc(postSummary(post))}</p>` +
+        ((post.tags || []).length ? `<div class="post-card__tags">${post.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '') +
+        `<span class="post-card__link">Read the post</span>` +
+        `</div></a>`;
+    }).join('')}</div>`
+    : '<p>No posts published yet — the first one is on its way.</p>';
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Blog',
+    name: `${name} — Blog`,
+    description,
+    url: canonical,
+    inLanguage: 'en',
+    author: { '@type': 'Person', name, url: absUrl(req, '/') },
+    blogPost: posts.slice(0, 20).map((post) => ({
+      '@type': 'BlogPosting',
+      headline: post.title,
+      url: absUrl(req, blogPath(post)),
+      datePublished: post.date || post.createdAt,
+      author: { '@type': 'Person', name },
+    })),
+  };
+
+  const filled = fillTemplate(template, {
+    SITE_NAME: esc(name),
+    SITE_PHOTO: esc(photo),
+    YEAR: year,
+    POST_TITLE: esc(`${name} — Blog`),
+    POST_META: `<span>All posts</span>`,
+    POST_COVER: '',
+    POST_BODY: `<h2>Writing by ${esc(name)}</h2><p>${esc(description)}</p>${list}`,
+    POST_TAGS: '',
+  });
+  res.type('html').send(setHead(
+    filled, `${name} — Blog`,
+    description,
+    headTags({
+      title: `${name} — Blog`, description, canonical,
+      image: absUrl(req, photo), type: 'website', jsonLd, siteName: name,
+    })
+  ));
+});
+
+// Single post — server-rendered so crawlers read the full article.
+app.get('/blog/:slug', (req, res, next) => {
+  const seg = String(req.params.slug || '');
+  const match = seg.match(UUID_RE);
+  const post = getBlogs().find((b) => b.id === (match ? match[1] : seg));
+  const isAdmin = Boolean(verifyToken(parseCookies(req).ks_session));
+  if (!post || (!post.published && !isAdmin)) return next();
+
+  const { site, name, html: template, photo, year } = pageShell(req);
+  const canonical = absUrl(req, blogPath(post));
+  const description = postSummary(post);
+  const image = absUrl(req, post.coverImage || photo);
+  const title = `${post.title} — ${name}`;
+
+  const date = post.date ? new Date(post.date) : null;
+  const dateStr = date && !isNaN(date)
+    ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    : String(post.date || '');
+  const words = String(post.content || '').split(/\s+/).filter(Boolean).length;
+
+  const filled = fillTemplate(template, {
+    SITE_NAME: esc(name),
+    SITE_PHOTO: esc(photo),
+    YEAR: year,
+    POST_TITLE: esc(post.title),
+    POST_META: `<span>${esc(dateStr)}</span><span class="dot"></span><span>${Math.max(1, Math.round(words / 200))} min read</span>`,
+    POST_COVER: post.coverImage
+      ? `<figure><img src="${esc(post.coverImage)}" alt="${esc(post.title)}"></figure>`
+      : '',
+    POST_BODY: renderMarkdown(post.content || post.excerpt || ''),
+    POST_TAGS: (post.tags || []).length
+      ? `<span>Tagged</span>${post.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}`
+      : '',
+  });
+
+  res.type('html').send(setHead(
+    filled, title, description,
+    headTags({
+      title, description, canonical, image, type: 'article',
+      published: post.date || post.createdAt,
+      tags: post.tags, siteName: name,
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description,
+          datePublished: post.date || post.createdAt,
+          dateModified: post.updatedAt || post.date || post.createdAt,
+          author: { '@type': 'Person', name, url: absUrl(req, '/') },
+          publisher: { '@type': 'Person', name, url: absUrl(req, '/') },
+          mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+          image: [image],
+          keywords: (post.tags || []).join(', '),
+          wordCount: words,
+          inLanguage: 'en',
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: absUrl(req, '/') },
+            { '@type': 'ListItem', position: 2, name: 'Blog', item: absUrl(req, '/blog') },
+            { '@type': 'ListItem', position: 3, name: post.title, item: canonical },
+          ],
+        },
+      ],
+    })
+  ));
+});
+
+// Homepage — served through here so canonical + structured data get the real domain.
+app.get(['/', '/index.html'], (req, res) => {
+  const site = getSite();
+  const profile = site.profile || {};
+  const name = profile.name || 'Kumar Shourya';
+  const description = profile.tagline
+    || `The personal website of ${name} — essays on corporate and finance law.`;
+  const title = `${name} — ${profile.title || 'Law Student'}`;
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  res.type('html').send(setHead(
+    html, title, description,
+    headTags({
+      title, description,
+      canonical: absUrl(req, '/'),
+      image: absUrl(req, profile.photo || '/uploads/og-image.jpg'),
+      type: 'profile', siteName: name,
+      jsonLd: [
+        personJsonLd(req, site),
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name,
+          url: absUrl(req, '/'),
+          inLanguage: 'en',
+          author: { '@type': 'Person', name },
+        },
+      ],
+    })
+  ));
+});
+
+// The blog template is only ever sent through the routes above.
+app.get('/blog.html', (_req, res) => res.redirect(301, '/blog'));
 
 // ------------------------------------------------------------------ static + pages
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
