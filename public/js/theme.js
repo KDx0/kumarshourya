@@ -10,12 +10,12 @@
   'use strict';
 
   var ACCENTS = [
-    { id: 'gold', color: '#c6a15b', name: 'Gold' },
-    { id: 'emerald', color: '#12876b', name: 'Emerald' },
-    { id: 'royal', color: '#4b56d2', name: 'Royal' },
-    { id: 'crimson', color: '#b3374d', name: 'Crimson' },
-    { id: 'ocean', color: '#0f7ea6', name: 'Ocean' },
-    { id: 'copper', color: '#c2703b', name: 'Copper' },
+    { id: 'gold', color: '#c9a852', name: 'Gold' },
+    { id: 'emerald', color: '#0f8f63', name: 'Emerald' },
+    { id: 'royal', color: '#2f5bd0', name: 'Royal blue' },
+    { id: 'crimson', color: '#a82b45', name: 'Crimson' },
+    { id: 'ocean', color: '#0d7ea3', name: 'Ocean' },
+    { id: 'copper', color: '#b06a35', name: 'Copper' },
   ];
   var FONTS = [
     { id: 'classic', name: 'Classic', sample: 'Playfair Display' },

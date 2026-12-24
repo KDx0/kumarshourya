@@ -75,7 +75,7 @@ const DEFAULT_SITE = {
     location: 'India',
     university: 'Asian Law College',
     logo: COLLEGE_LOGO,
-    availability: 'Open to internships in corporate & finance law',
+    availability: 'Open for Internships and Collaborations',
   },
   about: {
     heading: 'Law, finance and the business of getting it right',
