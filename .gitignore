@@ -1,0 +1,14 @@
+node_modules/
+data/.secret
+data/admin.json
+data/messages.json
+# Uploaded photos are ignored, but the core site assets are always kept.
+public/uploads/*
+!public/uploads/.gitkeep
+!public/uploads/profile.jpg
+!public/uploads/profile-square.jpg
+!public/uploads/og-image.jpg
+!public/uploads/alc-logo.png
+.env
+.DS_Store
+npm-debug.log*

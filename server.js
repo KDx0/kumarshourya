@@ -1,0 +1,529 @@
+/**
+ * Kumar Shourya - Personal Website
+ * Public portfolio site + hidden admin panel.
+ *
+ * Run:  npm install && npm start
+ * Site: http://localhost:3000        Admin: http://localhost:3000/login
+ */
+const express = require('express');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const ROOT = __dirname;
+const DATA_DIR = path.join(ROOT, 'data');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const UPLOAD_DIR = path.join(PUBLIC_DIR, 'uploads');
+
+// ---------------------------------------------------------------- bootstrap
+[DATA_DIR, UPLOAD_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+
+function readJSON(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+function writeJSON(file, value) {
+  fs.writeFileSync(path.join(DATA_DIR, file), JSON.stringify(value, null, 2), 'utf8');
+}
+
+// Persistent signing secret (generated once, kept out of git).
+const SECRET = (() => {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const f = path.join(DATA_DIR, '.secret');
+  if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(48).toString('hex'));
+  return fs.readFileSync(f, 'utf8').trim();
+})();
+
+// Admin credentials (created on first boot, override with env vars).
+const ADMIN_DEFAULT_USER = process.env.ADMIN_USERNAME || 'ks_admin';
+const ADMIN_DEFAULT_PASS = process.env.ADMIN_PASSWORD || 'Justice@2026#Law';
+(function ensureAdmin() {
+  if (fs.existsSync(path.join(DATA_DIR, 'admin.json'))) return;
+  writeJSON('admin.json', {
+    username: ADMIN_DEFAULT_USER,
+    passwordHash: bcrypt.hashSync(ADMIN_DEFAULT_PASS, 10),
+    createdAt: new Date().toISOString(),
+  });
+  console.log('\n  ┌──────────────────────────────────────────────┐');
+  console.log('  │  ADMIN PANEL CREATED                         │');
+  console.log('  │  URL:      http://localhost:' + PORT + '/login        │');
+  console.log('  │  Username: ' + ADMIN_DEFAULT_USER.padEnd(34) + '│');
+  console.log('  │  Password: ' + ADMIN_DEFAULT_PASS.padEnd(34) + '│');
+  console.log('  │  (change it after first login)               │');
+  console.log('  └──────────────────────────────────────────────┘\n');
+})();
+
+// All imagery is served locally from /uploads so the site never depends on a
+// third-party host (which is what caused the broken images in the browser).
+const PROFILE_PHOTO = '/uploads/profile.jpg';
+const COLLEGE_LOGO = '/uploads/alc-logo.png';
+
+// Default content used on first run. Everything here is editable in the admin panel.
+const DEFAULT_SITE = {
+  profile: {
+    name: 'Kumar Shourya',
+    title: 'Law Student \u00b7 Corporate & Finance Law',
+    tagline: 'Where the law meets the market \u2014 corporate, banking & finance, taxation and private equity.',
+    photo: PROFILE_PHOTO,
+    location: 'India',
+    university: 'Asian Law College',
+    logo: COLLEGE_LOGO,
+    availability: 'Open to internships in corporate & finance law',
+  },
+  about: {
+    heading: 'Law, finance and the business of getting it right',
+    intro:
+      'I am a law student at Asian Law College with a focus on corporate and finance law — the deals, the capital ' +
+      'and the regulation that move the modern economy. I am drawn to the commercial side of law: how transactions ' +
+      'are structured, how risk is priced, and how the rules shape the market.',
+    paragraphs: [
+      'My interest sits at the intersection of law and finance — corporate structuring, banking and finance, ' +
+        'taxation and private equity. Studying at Asian Law College has given me the foundation to work through ' +
+        'these questions with rigour, from company law and contracts to securities regulation and insolvency.',
+      'I am especially interested in how capital moves: venture and private equity funding, debt and structured ' +
+        'finance, and the tax and regulatory frameworks that govern them. I write to make these subjects clearer ' +
+        'for anyone trying to understand the business behind the law.',
+    ],
+    facts: [
+      { label: 'University', value: 'Asian Law College' },
+      { label: 'Focus', value: 'Corporate & Finance Law' },
+      { label: 'Languages', value: 'English, Hindi' },
+      { label: 'Based in', value: 'India' },
+    ],
+    interests: [
+      { icon: 'briefcase', title: 'Corporate Law', text: 'Company structuring, governance, contracts and M&A.' },
+      { icon: 'shield-check', title: 'Banking & Finance', text: 'Lending, structured finance, debt and banking regulation.' },
+      { icon: 'file-text', title: 'Taxation', text: 'Direct and indirect tax, transaction structuring and compliance.' },
+      { icon: 'star', title: 'Private Equity & Venture', text: 'Fund structures, investment documents and exits.' },
+      { icon: 'link', title: 'Mergers & Acquisitions', text: 'Due diligence, deal documentation and closing mechanics.' },
+      { icon: 'globe', title: 'Capital Markets', text: 'Securities regulation, listings and market conduct.' },
+    ],
+  },
+  achievements: [],
+  contact: {
+    email: 'mail.shouryaaa@gmail.com',
+    phone: '7481912916',
+    location: 'India',
+    linkedin: 'https://in.linkedin.com/in/kumarshouryaaa',
+    instagram: '',
+    twitter: '',
+    facebook: '',
+    github: '',
+  },
+  settings: {
+    footerNote: 'Designed & maintained by Kumar Shourya.',
+  },
+};
+
+const DEFAULT_BLOGS = [];
+
+const DEFAULT_ALBUMS = [
+  {
+    id: 'album-achievements',
+    title: 'Achievements',
+    description: 'Milestones, awards and recognitions.',
+    coverImage: '',
+    photos: [],
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'album-personal',
+    title: 'Personal Photos',
+    description: 'Moments beyond the courtroom.',
+    coverImage: PROFILE_PHOTO,
+    photos: [{ id: 'photo-profile', url: PROFILE_PHOTO, caption: 'Kumar Shourya', uploadedAt: new Date().toISOString() }],
+    createdAt: new Date().toISOString(),
+  },
+];
+
+function getSite() {
+  return readJSON('site.json', DEFAULT_SITE);
+}
+function getBlogs() {
+  return readJSON('blogs.json', DEFAULT_BLOGS);
+}
+function getAlbums() {
+  return readJSON('albums.json', DEFAULT_ALBUMS);
+}
+function getMessages() {
+  return readJSON('messages.json', []);
+}
+
+// ------------------------------------------------------------------ helpers
+const uid = () => crypto.randomUUID();
+
+function setCookie(res, name, value, maxAgeSec) {
+  const parts = [
+    `${name}=${value}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach((pair) => {
+    const idx = pair.indexOf('=');
+    if (idx > -1) out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+  });
+  return out;
+}
+
+function signToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+function verifyToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return null;
+  const expected = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!payload.exp || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+// Simple brute-force guard for the login route.
+const loginAttempts = new Map();
+function tooManyAttempts(ip) {
+  const rec = loginAttempts.get(ip);
+  if (!rec) return false;
+  if (Date.now() - rec.first > 15 * 60 * 1000) {
+    loginAttempts.delete(ip);
+    return false;
+  }
+  return rec.count >= 8;
+}
+function recordFailure(ip) {
+  const rec = loginAttempts.get(ip) || { count: 0, first: Date.now() };
+  rec.count += 1;
+  loginAttempts.set(ip, rec);
+}
+
+function requireAuth(req, res, next) {
+  const token = parseCookies(req).ks_session;
+  const payload = verifyToken(token);
+  if (!payload) return res.status(401).json({ error: 'Not authenticated' });
+  req.admin = payload;
+  next();
+}
+
+// ------------------------------------------------------------------ uploads
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  filename: (_req, file, cb) => {
+    const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
+    cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`);
+  },
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(jpeg|png|webp|gif|avif|svg\+xml)$/.test(file.mimetype)) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  },
+});
+
+// ------------------------------------------------------------------ middleware
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// ------------------------------------------------------------------ public API
+app.get('/api/site', (_req, res) => {
+  const site = getSite();
+  res.json({
+    profile: site.profile,
+    about: site.about,
+    achievements: site.achievements,
+    contact: site.contact,
+    settings: site.settings,
+  });
+});
+
+app.get('/api/blogs', (req, res) => {
+  let blogs = getBlogs();
+  const isAdmin = Boolean(verifyToken(parseCookies(req).ks_session));
+  if (!isAdmin) blogs = blogs.filter((b) => b.published);
+  blogs = blogs
+    .slice()
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  res.json(blogs.map(({ content, ...rest }) => rest));
+});
+
+app.get('/api/blogs/:id', (req, res) => {
+  const blog = getBlogs().find((b) => b.id === req.params.id);
+  if (!blog) return res.status(404).json({ error: 'Post not found' });
+  const isAdmin = Boolean(verifyToken(parseCookies(req).ks_session));
+  if (!blog.published && !isAdmin) return res.status(404).json({ error: 'Post not found' });
+  res.json(blog);
+});
+
+app.get('/api/albums', (_req, res) => {
+  res.json(getAlbums().map((a) => ({ ...a, count: a.photos.length })));
+});
+
+app.post('/api/contact', (req, res) => {
+  const { name, email, subject, message } = req.body || {};
+  if (!name || !email || !message) return res.status(400).json({ error: 'Name, email and message are required.' });
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email))) return res.status(400).json({ error: 'Please enter a valid email address.' });
+  const messages = getMessages();
+  messages.unshift({
+    id: uid(),
+    name: String(name).slice(0, 120),
+    email: String(email).slice(0, 160),
+    subject: String(subject || 'Website enquiry').slice(0, 160),
+    message: String(message).slice(0, 4000),
+    read: false,
+    createdAt: new Date().toISOString(),
+  });
+  writeJSON('messages.json', messages);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ auth
+app.post('/api/auth/login', (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (tooManyAttempts(ip)) return res.status(429).json({ error: 'Too many attempts. Please try again in 15 minutes.' });
+  const { username, password } = req.body || {};
+  const admin = readJSON('admin.json', {});
+  const userOk = typeof username === 'string' && crypto.timingSafeEqual(
+    Buffer.from(username.padEnd(64).slice(0, 64)),
+    Buffer.from(String(admin.username).padEnd(64).slice(0, 64))
+  );
+  const passOk = password && admin.passwordHash && bcrypt.compareSync(String(password), admin.passwordHash);
+  if (!userOk || !passOk) {
+    recordFailure(ip);
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+  loginAttempts.delete(ip);
+  const token = signToken({ sub: admin.username, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+  setCookie(res, 'ks_session', token, 30 * 24 * 60 * 60);
+  res.json({ ok: true, username: admin.username });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  setCookie(res, 'ks_session', '', 0);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({ username: req.admin.sub });
+});
+
+app.post('/api/auth/change-password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  const admin = readJSON('admin.json', {});
+  if (!currentPassword || !bcrypt.compareSync(String(currentPassword), admin.passwordHash)) {
+    return res.status(400).json({ error: 'Current password is incorrect.' });
+  }
+  if (!newPassword || String(newPassword).length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  }
+  admin.passwordHash = bcrypt.hashSync(String(newPassword), 10);
+  writeJSON('admin.json', admin);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ admin: site
+app.put('/api/site', requireAuth, (req, res) => {
+  const site = getSite();
+  const { profile, about, contact, settings, achievements } = req.body || {};
+  if (profile) site.profile = { ...site.profile, ...profile };
+  if (about) site.about = { ...site.about, ...about };
+  if (contact) site.contact = { ...site.contact, ...contact };
+  if (settings) site.settings = { ...site.settings, ...settings };
+  if (Array.isArray(achievements)) site.achievements = achievements;
+  writeJSON('site.json', site);
+  res.json(site);
+});
+
+// ------------------------------------------------------------------ admin: blogs
+app.post('/api/blogs', requireAuth, (req, res) => {
+  const { title, excerpt, content, coverImage, tags, published } = req.body || {};
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'Title is required.' });
+  const now = new Date().toISOString();
+  const blog = {
+    id: uid(),
+    title: String(title).trim(),
+    excerpt: String(excerpt || '').trim(),
+    content: String(content || ''),
+    coverImage: String(coverImage || ''),
+    tags: Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean) : [],
+    published: published !== false,
+    date: String((req.body && req.body.date) || '').trim() || now.slice(0, 10),
+    createdAt: now,
+    updatedAt: now,
+  };
+  const blogs = getBlogs();
+  blogs.unshift(blog);
+  writeJSON('blogs.json', blogs);
+  res.json(blog);
+});
+
+app.put('/api/blogs/:id', requireAuth, (req, res) => {
+  const blogs = getBlogs();
+  const idx = blogs.findIndex((b) => b.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Post not found' });
+  const { title, excerpt, content, coverImage, tags, published, date } = req.body || {};
+  const b = blogs[idx];
+  if (title !== undefined) b.title = String(title).trim();
+  if (excerpt !== undefined) b.excerpt = String(excerpt);
+  if (content !== undefined) b.content = String(content);
+  if (coverImage !== undefined) b.coverImage = String(coverImage);
+  if (tags !== undefined) b.tags = Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean) : [];
+  if (published !== undefined) b.published = Boolean(published);
+  if (date !== undefined && String(date).trim()) b.date = String(date).trim();
+  b.updatedAt = new Date().toISOString();
+  blogs[idx] = b;
+  writeJSON('blogs.json', blogs);
+  res.json(b);
+});
+
+app.delete('/api/blogs/:id', requireAuth, (req, res) => {
+  const blogs = getBlogs();
+  const next = blogs.filter((b) => b.id !== req.params.id);
+  if (next.length === blogs.length) return res.status(404).json({ error: 'Post not found' });
+  writeJSON('blogs.json', next);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ admin: albums
+app.post('/api/albums', requireAuth, (req, res) => {
+  const { title, description } = req.body || {};
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'Album title is required.' });
+  const albums = getAlbums();
+  const album = {
+    id: uid(),
+    title: String(title).trim(),
+    description: String(description || ''),
+    coverImage: '',
+    photos: [],
+    createdAt: new Date().toISOString(),
+  };
+  albums.push(album);
+  writeJSON('albums.json', albums);
+  res.json(album);
+});
+
+app.put('/api/albums/:id', requireAuth, (req, res) => {
+  const albums = getAlbums();
+  const album = albums.find((a) => a.id === req.params.id);
+  if (!album) return res.status(404).json({ error: 'Album not found' });
+  const { title, description, coverImage } = req.body || {};
+  if (title !== undefined) album.title = String(title).trim();
+  if (description !== undefined) album.description = String(description);
+  if (coverImage !== undefined) album.coverImage = String(coverImage);
+  writeJSON('albums.json', albums);
+  res.json(album);
+});
+
+app.delete('/api/albums/:id', requireAuth, (req, res) => {
+  const albums = getAlbums();
+  const next = albums.filter((a) => a.id !== req.params.id);
+  if (next.length === albums.length) return res.status(404).json({ error: 'Album not found' });
+  writeJSON('albums.json', next);
+  res.json({ ok: true });
+});
+
+app.post('/api/albums/:id/photos', requireAuth, upload.array('photos', 20), (req, res) => {
+  const albums = getAlbums();
+  const album = albums.find((a) => a.id === req.params.id);
+  if (!album) return res.status(404).json({ error: 'Album not found' });
+  const captions = [].concat(req.body.captions || []);
+  const added = (req.files || []).map((f, i) => ({
+    id: uid(),
+    url: `/uploads/${f.filename}`,
+    caption: String(captions[i] || ''),
+    uploadedAt: new Date().toISOString(),
+  }));
+  album.photos.push(...added);
+  if (!album.coverImage && added[0]) album.coverImage = added[0].url;
+  writeJSON('albums.json', albums);
+  res.json(album);
+});
+
+app.delete('/api/albums/:id/photos/:photoId', requireAuth, (req, res) => {
+  const albums = getAlbums();
+  const album = albums.find((a) => a.id === req.params.id);
+  if (!album) return res.status(404).json({ error: 'Album not found' });
+  const photo = album.photos.find((p) => p.id === req.params.photoId);
+  if (!photo) return res.status(404).json({ error: 'Photo not found' });
+  album.photos = album.photos.filter((p) => p.id !== req.params.photoId);
+  if (album.coverImage === photo.url) album.coverImage = album.photos[0] ? album.photos[0].url : '';
+  try {
+    fs.unlinkSync(path.join(PUBLIC_DIR, photo.url));
+  } catch { /* file already gone */ }
+  writeJSON('albums.json', albums);
+  res.json(album);
+});
+
+// ------------------------------------------------------------------ admin: upload + messages
+app.post('/api/upload', requireAuth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
+  res.json({ url: `/uploads/${req.file.filename}` });
+});
+
+app.get('/api/messages', requireAuth, (_req, res) => {
+  res.json(getMessages());
+});
+
+app.put('/api/messages/:id/read', requireAuth, (req, res) => {
+  const messages = getMessages();
+  const msg = messages.find((m) => m.id === req.params.id);
+  if (!msg) return res.status(404).json({ error: 'Message not found' });
+  msg.read = true;
+  writeJSON('messages.json', messages);
+  res.json(msg);
+});
+
+app.delete('/api/messages/:id', requireAuth, (req, res) => {
+  const messages = getMessages();
+  const next = messages.filter((m) => m.id !== req.params.id);
+  if (next.length === messages.length) return res.status(404).json({ error: 'Message not found' });
+  writeJSON('messages.json', next);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ static + pages
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+
+app.get('/login', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'login.html')));
+app.get('/admin', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
+
+app.use((req, res) => {
+  if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
+  res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
+});
+
+// Multer / body-parser friendly error handler.
+app.use((err, _req, res, _next) => {
+  if (err) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({ error: err.message || 'Request failed.' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`\n  Website  →  http://localhost:${PORT}`);
+  console.log(`  Admin    →  http://localhost:${PORT}/login\n`);
+});

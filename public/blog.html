@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Article — Kumar Shourya</title>
+<meta name="description" content="An article by Kumar Shourya.">
+<meta name="theme-color" content="#0a1a2f">
+<link rel="icon" type="image/jpeg" href="/uploads/profile-square.jpg">
+<link rel="apple-touch-icon" href="/uploads/profile-square.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="nav is-solid" id="nav" style="position:sticky;top:0">
+  <div class="nav__inner">
+    <a class="nav__brand" href="/">
+      <img class="nav__monogram" id="navAvatar" src="/uploads/profile.jpg" alt="Kumar Shourya">
+      <span id="navName">Kumar Shourya</span>
+    </a>
+    <nav>
+      <ul class="nav__links">
+        <li><a href="/#about">About</a></li>
+        <li><a href="/#achievements">Achievements</a></li>
+        <li><a href="/#gallery">Gallery</a></li>
+        <li><a href="/#blog">Blog</a></li>
+        <li><a href="/#contact">Contact</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn--ghost btn--sm" href="/#blog" id="backBtn">All posts</a>
+  </div>
+</header>
+
+<main id="main">
+  <article>
+    <header class="article-hero">
+      <div class="container-narrow">
+        <div class="article-hero__meta" id="postMeta"></div>
+        <h1 id="postTitle">Loading…</h1>
+        <figure id="postCover" class="hidden"><img id="postCoverImg" src="" alt=""></figure>
+      </div>
+    </header>
+    <div class="article-body">
+      <div class="container-narrow">
+        <div class="prose" id="postBody"></div>
+        <div class="article-foot">
+          <div class="post-card__tags" id="postTags"></div>
+          <a class="btn btn--ghost btn--sm" href="/#blog" id="backBtn2">Back to all posts</a>
+        </div>
+      </div>
+    </div>
+  </article>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer__bottom" style="border:0;padding:0">
+      <span>&copy; <span id="year"></span> <span id="footerCopyName">Kumar Shourya</span>. All rights reserved.</span>
+      <span><a href="/#contact" style="color:var(--gold-soft)">Get in touch</a></span>
+    </div>
+  </div>
+</footer>
+
+<div class="theme-dock" id="themeDock">
+  <button class="theme-dock__btn" id="themeDockBtn" type="button" aria-label="Customise appearance" aria-expanded="false"></button>
+  <div class="theme-dock__panel" role="dialog" aria-label="Appearance settings">
+    <p class="theme-dock__title">Accent colour</p>
+    <div class="swatches" id="themeSwatches"></div>
+    <p class="theme-dock__title">Typeface</p>
+    <div class="fontopts" id="themeFonts"></div>
+  </div>
+</div>
+
+<script src="/js/icons.js"></script>
+<script src="/js/blog.js"></script>
+<script src="/js/theme.js"></script>
+</body>
+</html>
