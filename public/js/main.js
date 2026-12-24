@@ -103,9 +103,10 @@
           node.style.transform =
             `perspective(900px) rotateX(${(-py * strength).toFixed(2)}deg) ` +
             `rotateY(${(px * strength).toFixed(2)}deg) translateZ(10px) scale(1.03)`;
-          // Shadow shifts opposite the tilt for a convincing sense of depth.
+          // Shadow shifts opposite the tilt for depth, with an accent glow ring.
           node.style.boxShadow =
-            `${(-px * 26).toFixed(1)}px ${(-py * 26).toFixed(1)}px 42px rgba(10, 26, 47, 0.22)`;
+            `${(-px * 26).toFixed(1)}px ${(-py * 26).toFixed(1)}px 42px rgba(10, 26, 47, 0.22), ` +
+            `0 0 0 1px rgba(var(--accent-rgb), 0.45), 0 18px 48px rgba(var(--accent-rgb), 0.28)`;
         });
       });
       node.addEventListener('pointerleave', () => {

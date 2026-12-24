@@ -159,6 +159,13 @@ function getMessages() {
 // ------------------------------------------------------------------ helpers
 const uid = () => crypto.randomUUID();
 
+// Admin sessions are effectively permanent. The cookie lives for 400 days (the
+// maximum browsers honour) and is silently re-issued on every authenticated
+// request, so an admin who visits the panel now and then never gets logged out.
+const SESSION_DAYS = 400;
+const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
+const SESSION_SEC = Math.floor(SESSION_MS / 1000);
+
 function setCookie(res, name, value, maxAgeSec) {
   const parts = [
     `${name}=${value}`,
@@ -223,6 +230,10 @@ function requireAuth(req, res, next) {
   const token = parseCookies(req).ks_session;
   const payload = verifyToken(token);
   if (!payload) return res.status(401).json({ error: 'Not authenticated' });
+  // Rolling session: top the cookie up so an active admin is never signed out.
+  if (!payload.exp || payload.exp - Date.now() < SESSION_MS / 2) {
+    setCookie(res, 'ks_session', signToken({ sub: payload.sub, exp: Date.now() + SESSION_MS }), SESSION_SEC);
+  }
   req.admin = payload;
   next();
 }
@@ -316,8 +327,8 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
   loginAttempts.delete(ip);
-  const token = signToken({ sub: admin.username, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 });
-  setCookie(res, 'ks_session', token, 30 * 24 * 60 * 60);
+  const token = signToken({ sub: admin.username, exp: Date.now() + SESSION_MS });
+  setCookie(res, 'ks_session', token, SESSION_SEC);
   res.json({ ok: true, username: admin.username });
 });
 

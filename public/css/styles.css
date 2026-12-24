@@ -31,6 +31,18 @@
   --nav-h: 76px;
   --maxw: 1180px;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* glass + glow tokens shared by the cards and panels */
+  --glass-bg: linear-gradient(150deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.58));
+  --glass-bg-strong: linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.74));
+  --glass-brd: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 12px 34px rgba(10, 26, 47, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --glow: 0 0 0 1px rgba(var(--accent-rgb), 0.42), 0 18px 48px rgba(var(--accent-rgb), 0.26);
+  --glow-soft: 0 0 26px rgba(var(--accent-rgb), 0.3);
+
+  /* low-opacity legal motifs (scales, gavel, courthouse, §) used as page texture */
+  --motif-dark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600' viewBox='0 0 600 600' fill='none' stroke='%230f2643' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='0.05'><line x1='130' y1='70' x2='130' y2='190'/><line x1='70' y1='96' x2='190' y2='96'/><circle cx='130' cy='66' r='7'/><path d='M70 96 L48 140 Q70 156 92 140 Z'/><path d='M190 96 L168 140 Q190 156 212 140 Z'/><line x1='100' y1='190' x2='160' y2='190'/><rect x='382' y='118' width='76' height='30' rx='8' transform='rotate(-28 420 133)'/><line x1='404' y1='152' x2='358' y2='214'/><rect x='330' y='220' width='96' height='14' rx='7'/><path d='M300 330 L370 300 L440 330 Z'/><line x1='292' y1='336' x2='448' y2='336'/><line x1='312' y1='336' x2='312' y2='412'/><line x1='348' y1='336' x2='348' y2='412'/><line x1='384' y1='336' x2='384' y2='412'/><line x1='420' y1='336' x2='420' y2='412'/><line x1='300' y1='414' x2='440' y2='414'/><text x='108' y='332' font-size='120' font-family='Georgia, serif' fill='%230f2643' stroke='none'>%C2%A7</text><line x1='150' y1='432' x2='300' y2='432'/><line x1='150' y1='454' x2='270' y2='454'/><line x1='150' y1='476' x2='290' y2='476'/><rect x='330' y='470' width='130' height='70' rx='4'/><line x1='345' y1='496' x2='445' y2='496'/><line x1='345' y1='516' x2='445' y2='516'/></svg>");
+  --motif-light: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600' viewBox='0 0 600 600' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='0.04'><line x1='130' y1='70' x2='130' y2='190'/><line x1='70' y1='96' x2='190' y2='96'/><circle cx='130' cy='66' r='7'/><path d='M70 96 L48 140 Q70 156 92 140 Z'/><path d='M190 96 L168 140 Q190 156 212 140 Z'/><line x1='100' y1='190' x2='160' y2='190'/><rect x='382' y='118' width='76' height='30' rx='8' transform='rotate(-28 420 133)'/><line x1='404' y1='152' x2='358' y2='214'/><rect x='330' y='220' width='96' height='14' rx='7'/><path d='M300 330 L370 300 L440 330 Z'/><line x1='292' y1='336' x2='448' y2='336'/><line x1='312' y1='336' x2='312' y2='412'/><line x1='348' y1='336' x2='348' y2='412'/><line x1='384' y1='336' x2='384' y2='412'/><line x1='420' y1='336' x2='420' y2='412'/><line x1='300' y1='414' x2='440' y2='414'/><text x='108' y='332' font-size='120' font-family='Georgia, serif' fill='%23ffffff' stroke='none'>%C2%A7</text><line x1='150' y1='432' x2='300' y2='432'/><line x1='150' y1='454' x2='270' y2='454'/><line x1='150' y1='476' x2='290' y2='476'/><rect x='330' y='470' width='130' height='70' rx='4'/><line x1='345' y1='496' x2='445' y2='496'/><line x1='345' y1='516' x2='445' y2='516'/></svg>");
 }
 
 /* ------------------------------------------------------- colour variants */
@@ -178,10 +190,14 @@ p:last-child { margin-bottom: 0; }
 .hero {
   position: relative; min-height: 100svh; display: flex; align-items: center;
   padding: calc(var(--nav-h) + 3rem) 0 4rem; overflow: hidden;
-  background:
+  background-color: #0a1a2f;
+  background-image:
+    var(--motif-light),
     radial-gradient(1100px 620px at 78% 12%, rgba(var(--accent-rgb), 0.2), transparent 62%),
     radial-gradient(880px 620px at 6% 88%, rgba(29, 63, 99, 0.5), transparent 60%),
     linear-gradient(158deg, #0a1a2f 0%, #0d2440 52%, #12304f 100%);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-size: 680px 680px, auto, auto, auto;
 }
 .hero::before {
   content: ''; position: absolute; inset: 0; opacity: 0.5; pointer-events: none;
@@ -484,6 +500,31 @@ p:last-child { margin-bottom: 0; }
   background: radial-gradient(circle at 100% 100%, rgba(var(--accent-rgb), 0.16), transparent 70%); pointer-events: none;
 }
 
+/* ------------------------------------------------------ legal motif texture
+   A very faint tiling of law imagery — scales of justice, a gavel, a courthouse
+   portico, a section mark and a contract — gives every band a sense of place.
+   The artwork carries its own low opacity, so it reads as paper texture rather
+   than decoration and never competes with the words on top of it. */
+.section,
+.facts-band,
+.section--tint,
+.article-body {
+  background-image: var(--motif-dark);
+  background-repeat: repeat;
+  background-size: 720px 720px;
+}
+.section--ink,
+.footer {
+  background-image: var(--motif-light);
+  background-repeat: repeat;
+  background-size: 680px 680px;
+}
+.article-hero {
+  background-image: var(--motif-light), linear-gradient(158deg, #0a1a2f, #12304f);
+  background-repeat: repeat, no-repeat;
+  background-size: 680px 680px, auto;
+}
+
 /* -------------------------------------------------- 3D tilt + glare system
    Approach adapted from vanilla-tilt.js (micku7zu) and Atropos (nolimits4web):
    pointer-tracked rotation, a screened glare highlight, and per-layer depth
@@ -562,9 +603,13 @@ p:last-child { margin-bottom: 0; }
 /* ------------------------------------------------------------------ login */
 .login-wrap {
   min-height: 100svh; display: grid; place-items: center; padding: 2rem 1.2rem;
-  background:
+  background-color: #0a1a2f;
+  background-image:
+    var(--motif-light),
     radial-gradient(900px 520px at 80% 10%, rgba(var(--accent-rgb), 0.18), transparent 60%),
     linear-gradient(158deg, #0a1a2f, #12304f);
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 680px 680px, auto, auto;
 }
 .login-card { width: min(100%, 420px); background: var(--paper); border-radius: var(--radius-lg); padding: clamp(1.8rem, 4vw, 2.6rem); box-shadow: var(--shadow-lg); }
 .login-card__brand { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1.9rem; }
@@ -683,6 +728,72 @@ p:last-child { margin-bottom: 0; }
 .toast svg { width: 17px; height: 17px; flex: none; }
 
 .msg-body { background: #f8fafc; border: 1px solid #eef1f6; border-radius: 11px; padding: 1rem 1.15rem; font-size: 0.93rem; white-space: pre-wrap; line-height: 1.7; }
+
+/* ============================================================================
+   GLASS & GLOW
+   Frosted, softly lit surfaces that sit on top of the legal motif and pick up
+   the active accent colour on interaction.
+   ========================================================================= */
+.fact-card,
+.interest-card,
+.ach-card,
+.post-card,
+.edu-band,
+.about__panel,
+.empty-state,
+.form-card,
+.theme-dock__panel,
+.login-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-brd);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+}
+.empty-state { background: var(--glass-bg-strong); border-style: dashed; }
+.form-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.9));
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+.post-card { position: relative; }
+
+/* light sweep that crosses the two big card types on hover */
+.ach-card::after,
+.post-card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(115deg, transparent 34%, rgba(255, 255, 255, 0.6) 50%, transparent 66%);
+  transform: translateX(-130%); opacity: 0;
+  transition: transform 0.75s var(--ease-spring), opacity 0.35s ease;
+}
+.ach-card:hover::after,
+.post-card:hover::after { transform: translateX(130%); opacity: 1; }
+
+/* accent glow on hover — pairs with the tilt shadow written by main.js */
+.ach-card:hover,
+.post-card:hover,
+.interest-card:hover,
+.fact-card:hover,
+.edu-band:hover,
+.about__panel:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: var(--glow), var(--shadow-md);
+}
+.btn--gold:hover {
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.55), 0 12px 30px rgba(var(--accent-rgb), 0.42);
+}
+.btn--ghost:hover { box-shadow: var(--glow-soft); }
+
+/* ambient glow on the fixed UI and the portrait */
+@keyframes softGlow {
+  0%, 100% { box-shadow: 0 10px 26px rgba(10, 26, 47, 0.28), 0 0 20px rgba(var(--accent-rgb), 0.32); }
+  50%      { box-shadow: 0 10px 26px rgba(10, 26, 47, 0.28), 0 0 34px rgba(var(--accent-rgb), 0.65); }
+}
+.theme-dock__btn { animation: softGlow 3.8s ease-in-out infinite; }
+.theme-dock__panel { box-shadow: var(--shadow-lg), 0 0 30px rgba(var(--accent-rgb), 0.22); }
+.scroll-progress { box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.65); }
+.portrait__frame { box-shadow: 0 40px 90px rgba(3, 10, 20, 0.55), 0 0 70px rgba(var(--accent-rgb), 0.3); }
+.portrait__ring { box-shadow: 0 0 38px rgba(var(--accent-rgb), 0.35); }
+.hero__eyebrow { box-shadow: 0 0 26px rgba(var(--accent-rgb), 0.22); }
 
 /* ------------------------------------------------------------------- utils */
 .muted { color: var(--muted); }
