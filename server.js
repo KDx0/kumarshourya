@@ -13,6 +13,10 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+// Render (and most hosts) terminate TLS at a proxy, so trust the forwarded
+// headers — otherwise req.protocol says "http" and canonical URLs come out
+// as http:// instead of https://.
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
