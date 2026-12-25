@@ -114,6 +114,7 @@ const DEFAULT_SITE = {
   contact: {
     email: 'mail.shouryaaa@gmail.com',
     phone: '7481912916',
+    whatsapp: '',
     location: 'India',
     linkedin: 'https://in.linkedin.com/in/kumarshouryaaa',
     instagram: '',

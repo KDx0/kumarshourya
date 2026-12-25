@@ -262,12 +262,34 @@
   }
 
   /* ---------------------------------------------------------- contact */
-  const SOCIAL_ICONS = { linkedin: 'linkedin', instagram: 'instagram', twitter: 'twitter', facebook: 'facebook', github: 'github' };
+  const SOCIAL_ICONS = {
+    linkedin: 'linkedin', whatsapp: 'whatsapp', instagram: 'instagram',
+    twitter: 'twitter', facebook: 'facebook', github: 'github',
+  };
+  const SOCIAL_LABELS = {
+    linkedin: 'LinkedIn', whatsapp: 'WhatsApp', instagram: 'Instagram',
+    twitter: 'Twitter / X', facebook: 'Facebook', github: 'GitHub',
+  };
+  const SOCIAL_BASE = {
+    linkedin: 'https://linkedin.com/in/', instagram: 'https://instagram.com/',
+    twitter: 'https://x.com/', facebook: 'https://facebook.com/', github: 'https://github.com/',
+  };
+
+  // Accepts a full URL or a bare handle / phone number and returns a link.
+  function socialUrl(key, value) {
+    const raw = String(value).trim();
+    if (/^https?:/i.test(raw)) return raw;
+    const handle = raw.replace(/^@/, '');
+    // wa.me needs digits only (country code + number, no + or spaces).
+    if (key === 'whatsapp') return 'https://wa.me/' + handle.replace(/[^\d]/g, '');
+    return SOCIAL_BASE[key] + handle;
+  }
 
   function renderContact(contact) {
     const rows = [];
     if (contact.email) rows.push(['mail', 'Email', `<a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a>`]);
     if (contact.phone) rows.push(['phone', 'Phone', `<a href="tel:${escapeHtml(contact.phone)}">${escapeHtml(contact.phone)}</a>`]);
+    if (contact.whatsapp) rows.push(['whatsapp', 'WhatsApp', `<a href="${escapeHtml(socialUrl('whatsapp', contact.whatsapp))}" target="_blank" rel="noopener">Message me on WhatsApp</a>`]);
     if (contact.location) rows.push(['map-pin', 'Location', escapeHtml(contact.location)]);
 
     $('#contactList').innerHTML = rows.map(([ic, label, val]) => `
@@ -278,17 +300,16 @@
 
     const socials = Object.keys(SOCIAL_ICONS)
       .filter((k) => contact[k])
-      .map((k) => {
-        let url = String(contact[k]).trim();
-        if (!/^https?:/i.test(url)) {
-          const base = { linkedin: 'https://linkedin.com/in/', instagram: 'https://instagram.com/', twitter: 'https://x.com/', facebook: 'https://facebook.com/', github: 'https://github.com/' }[k];
-          url = base + url.replace(/^@/, '');
-        }
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" aria-label="${k}" title="${k}">${icon(SOCIAL_ICONS[k])}</a>`;
-      }).join('');
+      .map((k) => `<a href="${escapeHtml(socialUrl(k, contact[k]))}" target="_blank" rel="noopener" aria-label="${escapeHtml(SOCIAL_LABELS[k])}" title="${escapeHtml(SOCIAL_LABELS[k])}">${icon(SOCIAL_ICONS[k])}</a>`)
+      .join('');
 
     $('#socials').innerHTML = socials;
     $('#footerSocials').innerHTML = socials;
+    const heroSocials = $('#heroSocials');
+    if (heroSocials) {
+      heroSocials.innerHTML = socials;
+      heroSocials.style.display = socials ? '' : 'none';
+    }
   }
 
   /* ----------------------------------------------------------- blogs */
@@ -366,6 +387,7 @@
       wrap.innerHTML = '<div class="empty-state">' + icon('images') + '<p>Photo albums are being prepared. Check back soon.</p></div>';
       return;
     }
+    lightboxItems.length = 0;
     wrap.innerHTML = withPhotos.map((album) => `
       <div class="album-block reveal">
         <div class="album-block__head">
@@ -373,23 +395,23 @@
           ${album.description ? `<p>${escapeHtml(album.description)}</p>` : ''}
         </div>
         <div class="gallery-grid">
-          ${album.photos.map((ph) => `
-            <figure class="gallery-item" data-url="${escapeHtml(ph.url)}" data-cap="${escapeHtml(ph.caption || '')}">
+          ${album.photos.map((ph) => {
+            // The click handler must open the photo that was clicked. Matching
+            // on data attributes breaks for photos without a caption, so each
+            // figure carries the index it has inside lightboxItems instead.
+            lightboxItems.push({ url: ph.url, caption: ph.caption || album.title });
+            const index = lightboxItems.length - 1;
+            return `
+            <figure class="gallery-item" data-index="${index}">
               <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || album.title)}" loading="lazy">
               ${ph.caption ? `<figcaption class="gallery-item__cap">${escapeHtml(ph.caption)}</figcaption>` : ''}
-            </figure>`).join('')}
+            </figure>`;
+          }).join('')}
         </div>
       </div>`).join('');
 
-    withPhotos.forEach((album) => album.photos.forEach((ph) =>
-      lightboxItems.push({ url: ph.url, caption: ph.caption || album.title })
-    ));
-
-    document.querySelectorAll('.gallery-item').forEach((fig) => {
-      fig.addEventListener('click', () => {
-        const idx = lightboxItems.findIndex((x) => x.url === fig.dataset.url && x.caption === fig.dataset.cap);
-        openLightbox(idx === -1 ? 0 : idx);
-      });
+    wrap.querySelectorAll('.gallery-item').forEach((fig) => {
+      fig.addEventListener('click', () => openLightbox(Number(fig.dataset.index) || 0));
     });
   }
 

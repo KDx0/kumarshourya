@@ -240,6 +240,7 @@
     renderFacts(a.facts);
     $('cEmail').value = c.email || '';
     $('cPhone').value = c.phone || '';
+    $('cWhatsapp').value = c.whatsapp || '';
     $('cLocation').value = c.location || '';
     $('cLinkedin').value = c.linkedin || '';
     $('cInstagram').value = c.instagram || '';
@@ -286,6 +287,7 @@
       contact: {
         email: $('cEmail').value.trim(),
         phone: $('cPhone').value.trim(),
+        whatsapp: $('cWhatsapp').value.trim(),
         location: $('cLocation').value.trim(),
         linkedin: $('cLinkedin').value.trim(),
         instagram: $('cInstagram').value.trim(),
